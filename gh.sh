@@ -338,11 +338,13 @@ Usage:
   ${SCRIPT_NAME} --gh-pass-help
 
 Config precedence:
-  1. GH_PASS_* variables in the current shell
-  2. Standard GH_* / GITHUB_* variables in the current shell
-  3. .gh-pass.env files from the filesystem root down to the current directory
-  4. ${DEFAULT_GLOBAL_ENV_FILE}
-  5. GH_PASS_ENV_FILE, if set, loads last and overrides the discovered files
+  Lowest:
+    ${DEFAULT_GLOBAL_ENV_FILE}
+    .gh-pass.env files from the filesystem root down to the current directory
+    GH_PASS_ENV_FILE, if set
+    Standard GH_* / GITHUB_* variables in the current shell
+  Highest:
+    GH_PASS_* variables in the current shell
 
 Wrapper-specific variables:
   GH_PASS_TOKEN_REF -> GH_TOKEN
