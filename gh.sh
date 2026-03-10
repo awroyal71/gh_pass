@@ -331,8 +331,10 @@ ${SCRIPT_NAME} wraps GitHub CLI with Proton Pass secret references.
 
 Usage:
   ${SCRIPT_NAME} [gh arguments...]
+  ${SCRIPT_NAME} --gh-pass-git-credential [git credential helper args...]
   ${SCRIPT_NAME} --gh-pass-doctor
   ${SCRIPT_NAME} --gh-pass-print-example-config
+  ${SCRIPT_NAME} --gh-pass-print-gitconfig
   ${SCRIPT_NAME} --gh-pass-help
 
 Config precedence:
@@ -356,6 +358,8 @@ Notes:
       gh auth token
       gh auth setup-git
     continue to work the same way they do with the 1Password shell plugin
+  - Use --gh-pass-git-credential in git config to proxy:
+      gh auth git-credential
 EOF
 }
 
@@ -368,6 +372,23 @@ GH_HOST=github.com
 # For GitHub Enterprise Server, use:
 # GH_HOST=github.example.com
 # GH_ENTERPRISE_TOKEN=pass://Work/GitHub Enterprise/token
+EOF
+}
+
+print_gitconfig_example() {
+  local escaped_script_path
+
+  escaped_script_path="$(printf '%q' "$SCRIPT_PATH")"
+
+  cat <<EOF
+[credential "https://github.com"]
+        helper =
+        helper = !${escaped_script_path} --gh-pass-git-credential
+
+# For GitHub Enterprise Server, scope the section to your host:
+# [credential "https://github.example.com"]
+#         helper =
+#         helper = !${escaped_script_path} --gh-pass-git-credential
 EOF
 }
 
@@ -449,12 +470,20 @@ main() {
   fi
 
   case "${1:-}" in
+    --gh-pass-git-credential)
+      shift
+      set -- auth git-credential "$@"
+      ;;
     --gh-pass-help)
       print_usage
       exit 0
       ;;
     --gh-pass-print-example-config)
       print_example_config
+      exit 0
+      ;;
+    --gh-pass-print-gitconfig)
+      print_gitconfig_example
       exit 0
       ;;
     --gh-pass-doctor)
