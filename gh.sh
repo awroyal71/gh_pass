@@ -1,4 +1,6 @@
 #!/bin/zsh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Adam Royal
 
 set -euo pipefail
 

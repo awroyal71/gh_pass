@@ -334,3 +334,7 @@ Then verify which values are winning and from which file or environment variable
 - [Proton Pass CLI secret references](https://protonpass.github.io/pass-cli/commands/contents/secret-references/)
 - [GitHub CLI environment variables](https://cli.github.com/manual/gh_help_environment)
 - [1Password GitHub shell plugin](https://developer.1password.com/docs/cli/shell-plugins/github)
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
