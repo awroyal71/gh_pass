@@ -1,340 +1,306 @@
-# gh.sh
+# gh-pass
 
-`gh.sh` is a macOS-focused Zsh wrapper for the GitHub CLI that injects authentication from [Proton Pass secret references](https://protonpass.github.io/pass-cli/commands/contents/secret-references/).
-
-It is intended to fill the same role that the [1Password GitHub shell plugin](https://developer.1password.com/docs/cli/shell-plugins/github) fills for `gh`, but without depending on `op`.
-
-## What it does
-
-- Runs the real `gh` binary with `GH_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GH_HOST`, and `GH_REPO` sourced from Proton Pass secret references.
-- Supports layered configuration:
-  - global defaults
-  - directory-specific overrides
-  - session-specific overrides
-- Can act as a Git credential helper by proxying `gh auth git-credential`.
-- Falls back to direct `gh` execution when you are not using any `pass://` references.
-- Includes built-in diagnostics and config snippet generators.
-
-## Why a wrapper instead of storing credentials in `gh`?
-
-GitHub CLI already supports authentication via environment variables such as `GH_TOKEN`, `GH_ENTERPRISE_TOKEN`, and `GH_HOST`. This wrapper uses that contract and resolves those values from Proton Pass at execution time.
-
-That gives you a few advantages:
-
-- credentials stay in Proton Pass instead of in GitHub CLI's own auth store
-- repo-specific or host-specific overrides are easy to express with `.gh-pass.env`
-- Git credential helper mode can use the same auth source as normal `gh` commands
-
-## Requirements
-
-- macOS
-- `zsh`
-- [GitHub CLI (`gh`)](https://cli.github.com/)
-- [Proton Pass CLI (`pass-cli`)](https://protonpass.github.io/pass-cli/)
-- An authenticated Proton Pass CLI session if you are using `pass://` references
-
-The script has been written for macOS paths and shell behavior, but most of it is otherwise portable to any environment with Zsh.
-
-## Quick start
-
-1. Make sure `gh` and `pass-cli` are installed and on your `PATH`.
-2. Create a config file at `~/.config/gh-pass/config.env`.
-3. Put your Proton Pass reference in `GH_TOKEN` or `GH_ENTERPRISE_TOKEN`.
-4. Run `gh.sh` instead of `gh`, or place it on your `PATH` as `gh`.
-
-Example global config:
-
-```dotenv
-# ~/.config/gh-pass/config.env
-GH_TOKEN=pass://Personal/GitHub/token
-GH_HOST=github.com
-```
-
-Then run:
-
-```zsh
-gh.sh auth status
-gh.sh repo view cli/cli
-```
-
-## Installation
-
-### Option 1: Call the script directly
-
-Use the script by absolute path:
-
-```zsh
-/location/of/script/gh.sh issue list
-```
-
-This is the least surprising setup because the real `gh` binary remains untouched.
-
-### Option 2: Alias `gh` to the wrapper
-
-Add this to your shell config:
-
-```zsh
-alias gh='/location/of/script/gh.sh'
-```
-
-This is convenient for interactive use and avoids changing your `PATH`.
-
-### Option 3: Put the wrapper on your `PATH` as `gh`
-
-If you rename or symlink the wrapper to `gh`, the wrapper may resolve itself when it tries to locate the real GitHub CLI binary.
-
-In that case, set:
-
-```zsh
-export GH_PASS_GH_BIN=/opt/homebrew/bin/gh
-```
-
-Point `GH_PASS_GH_BIN` at the real GitHub CLI binary installed on your machine.
-
-## Configuration
-
-### Supported values
-
-The wrapper reads variables that start with `GH_` or `GITHUB_` from config files and environment overrides.
-
-The most important ones are:
-
-- `GH_TOKEN`
-- `GITHUB_TOKEN`
-- `GH_ENTERPRISE_TOKEN`
-- `GITHUB_ENTERPRISE_TOKEN`
-- `GH_HOST`
-- `GH_REPO`
-
-Wrapper-specific aliases are also supported:
-
-| Wrapper variable | Maps to | Use |
-| --- | --- | --- |
-| `GH_PASS_TOKEN_REF` | `GH_TOKEN` | Session-specific GitHub.com token reference |
-| `GH_PASS_ENTERPRISE_TOKEN_REF` | `GH_ENTERPRISE_TOKEN` | Session-specific GHES token reference |
-| `GH_PASS_HOST` | `GH_HOST` | Session-specific hostname override |
-| `GH_PASS_REPO` | `GH_REPO` | Session-specific repo override |
-| `GH_PASS_ENV_FILE` | n/a | Extra env file that loads after discovered config files |
-| `GH_PASS_GLOBAL_ENV_FILE` | n/a | Alternate global config file path |
-| `GH_PASS_GH_BIN` | n/a | Full path to the real `gh` binary |
-| `GH_PASS_MASK_OUTPUT=1` | n/a | Re-enable Proton Pass output masking |
-
-### Configuration precedence
-
-From lowest precedence to highest precedence:
-
-1. `~/.config/gh-pass/config.env`
-2. Any `.gh-pass.env` files found from the filesystem root down to the current working directory
-3. `GH_PASS_ENV_FILE`, if set
-4. Standard `GH_*` / `GITHUB_*` variables in the current shell
-5. Wrapper-specific `GH_PASS_*` variables in the current shell
-
-Practical effect:
-
-- a repo-local `.gh-pass.env` overrides your global defaults
-- a one-off shell export overrides both
-- `GH_PASS_*` wins over the equivalent `GH_*` variable
-
-### Config file format
-
-The parser accepts:
-
-- `KEY=value`
-- `export KEY=value`
-- single-quoted values
-- double-quoted values
-- blank lines
-- comment lines beginning with `#`
-
-Example:
-
-```dotenv
-# ~/.config/gh-pass/config.env
-GH_TOKEN=pass://Personal/GitHub/token
-GH_HOST=github.com
-```
-
-Directory-specific override:
-
-```dotenv
-# /path/to/work/.gh-pass.env
-GH_HOST=github.example.com
-GH_ENTERPRISE_TOKEN=pass://Work/GitHub Enterprise/token
-```
-
-Only variables beginning with `GH_` or `GITHUB_` are loaded from env files.
-
-## Examples
-
-### One-off session override
-
-```zsh
-GH_PASS_TOKEN_REF='pass://Work/GitHub/token' \
-gh.sh auth status
-```
-
-### GitHub Enterprise Server
-
-```zsh
-GH_PASS_HOST='github.example.com' \
-GH_PASS_ENTERPRISE_TOKEN_REF='pass://Work/GitHub Enterprise/token' \
-gh.sh repo list my-org
-```
-
-### Repository-specific defaults
-
-Put this in a repo or parent directory:
-
-```dotenv
-# .gh-pass.env
-GH_REPO=octo-org/internal-repo
-GH_HOST=github.example.com
-GH_ENTERPRISE_TOKEN=pass://Work/GitHub Enterprise/token
-```
-
-Then inside that directory:
+Use [GitHub CLI](https://cli.github.com/) with a token stored in
+[Proton Pass](https://proton.me/pass). The `gh.sh` wrapper reads a reference
+to the token, asks Proton Pass to resolve it, and runs `gh` with the resulting
+environment. You can also use the wrapper for Git over HTTPS.
 
 ```zsh
 gh.sh pr list
+gh.sh repo view cli/cli
 ```
 
-## Git credential helper mode
+The wrapper is a single Zsh script. You can use one configuration across
+projects or approve different settings for individual directories.
 
-The wrapper can proxy `gh auth git-credential`, which lets Git fetch credentials through the same Proton Pass-backed flow.
+## Install on macOS
 
-To print the exact config snippet for your local path:
+### 1. Check the prerequisites
+
+- A Mac with Zsh 5.9 or newer at `/bin/zsh`. Directory approval also uses
+  `/usr/bin/openssl`. Check your shell with `/bin/zsh --version`.
+- A GitHub account and a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+  with the permissions needed for your work.
+- For vault access, install `pass-cli` and use a
+  [Proton Pass plan that includes the CLI](https://proton.me/support/proton-pass-plans-explained).
+  Proton lists this as a paid feature. The desktop app alone does not provide the command.
+- Git if you want to use the optional HTTPS credential helper.
+
+If you use [Homebrew](https://brew.sh/), run the command for each tool you need.
 
 ```zsh
-gh.sh --gh-pass-print-gitconfig
+brew install gh
+brew install protonpass/tap/pass-cli
 ```
 
-Typical `.gitconfig` entry:
+You can also use the official [GitHub CLI downloads](https://cli.github.com/)
+and [Proton Pass CLI installation instructions](https://developer.proton.me/pass-cli/guides/install).
+Choose the build for your Mac, either Apple silicon or Intel.
 
-```ini
-[credential "https://github.com"]
-        helper =
-        helper = !gh.sh --gh-pass-git-credential
-```
-
-Why the blank `helper =` line?
-
-- it clears previously configured credential helpers for that URL scope
-- it matches the pattern used by the 1Password plugin setup
-
-For GitHub Enterprise Server, scope the section to your GHES host:
-
-```ini
-[credential "https://github.example.com"]
-        helper =
-        helper = !gh.sh --gh-pass-git-credential
-```
-
-Notes:
-
-- Leave output masking disabled for credential-helper usage. The default is correct.
-- If you set `GH_PASS_MASK_OUTPUT=1`, the helper output may be masked and Git auth can fail.
-- The helper reads the same config and override layers as normal `gh` execution.
-
-## Built-in helper commands
-
-The wrapper includes a few utility modes:
+Open Terminal and check that both commands are available.
 
 ```zsh
+gh --version
+pass-cli --version
+```
+
+### 2. Install the wrapper
+
+Open [gh.sh](gh.sh) and choose **Download raw file**, or download this
+repository using **Code → Download ZIP** and extract it. Review the script
+before installing it. In Terminal, type `cd` followed by a space, drag the
+folder containing `gh.sh` into the window, and press Return.
+
+The following commands install the wrapper for your user account. The
+`install` command replaces any existing copy at the destination.
+
+```zsh
+mkdir -p "$HOME/.local/bin"
+install -m 755 ./gh.sh "$HOME/.local/bin/gh.sh"
+export PATH="$HOME/.local/bin:$PATH"
 gh.sh --gh-pass-help
-gh.sh --gh-pass-doctor
-gh.sh --gh-pass-print-example-config
-gh.sh --gh-pass-print-gitconfig
 ```
 
-### `--gh-pass-doctor`
+If the directory is not already on your `PATH`, add the `export PATH` line
+once to `~/.zshrc` so new Terminal windows can find the wrapper. You can also
+invoke `"$HOME/.local/bin/gh.sh"` directly.
 
-Prints:
+### 3. Store the token in Proton Pass
 
-- the resolved `gh` binary
-- whether the current invocation will use `pass-cli` or direct `gh`
-- the env files that were loaded
-- the effective values and their sources
-
-Sensitive plain-text token values are redacted in doctor output.
-
-## How secret resolution works
-
-The wrapper only calls `pass-cli run` when at least one effective value begins with `pass://`.
-
-That means:
-
-- if you are using Proton Pass secret references, `pass-cli` is required
-- if you are using plain `GH_TOKEN` values from your shell, the wrapper runs `gh` directly
-- plain shell token overrides are passed directly to `gh` and are not written to the wrapper's temporary env file
-
-When Proton Pass is used, the wrapper writes an ephemeral env file for `pass-cli run --env-file ...` and removes it on exit.
-
-## Security notes
-
-- The wrapper defaults to `pass-cli run --no-masking`.
-- That choice is intentional because `gh auth token` and `gh auth git-credential` need raw token output.
-- If you re-enable masking with `GH_PASS_MASK_OUTPUT=1`, some `gh` flows can stop working correctly.
-- A plain shell token override such as `GH_TOKEN=...` is treated as sensitive and is not copied into the temporary env file.
-- This repository does not manage your Proton Pass session. If `pass-cli` is logged out or broken, auth resolution will fail.
-
-## Troubleshooting
-
-### `could not find the real gh executable`
-
-The wrapper could not find the actual GitHub CLI binary.
-
-Fix:
-
-```zsh
-export GH_PASS_GH_BIN=/opt/homebrew/bin/gh
-```
-
-Adjust the path if your `gh` binary lives elsewhere.
-
-### `pass-cli is required when using Proton Pass secret references`
-
-Either:
-
-- `pass-cli` is not installed
-- `pass-cli` is not on your `PATH`
-- you are using a `pass://` reference but expected a direct `gh` run
-
-### Proton Pass says you need to log in
-
-Authenticate `pass-cli` first:
+Sign in to the CLI if needed.
 
 ```zsh
 pass-cli login
 ```
 
-Then rerun the wrapper command.
+Create a dedicated **Login** item in Proton Pass. Store your GitHub personal
+access token in that item's **Password** field. Keep your GitHub account
+password in its own item.
 
-### Git credential helper auth fails
+A [secret reference](https://protonpass.github.io/pass-cli/commands/contents/secret-references/)
+has the form `pass://vault/item/field`. For the examples below, the vault is
+named `ExampleVault` and the item is named `GitHub-CLI`. Substitute your own
+names or IDs. If you use a custom field, replace `password` with its field name.
 
-Check the following:
+### 4. Configure the wrapper
 
-- `GH_PASS_MASK_OUTPUT` is unset
-- your `.gitconfig` helper line points to the wrapper path you expect
-- the host section matches the URL Git is using
-- `pass-cli` is logged in
-- `gh.sh --gh-pass-git-credential --help` works without wrapper errors
-
-### The wrong host or repo is being targeted
-
-Run:
+Create the configuration file without overwriting an existing one.
 
 ```zsh
+(
+  umask 077
+  mkdir -p "$HOME/.config/gh-pass"
+  touch "$HOME/.config/gh-pass/config.env"
+)
+```
+
+Open `~/.config/gh-pass/config.env` in a plain-text editor and set
+`GH_TOKEN` to the reference. Keep the token itself in Proton Pass.
+
+```dotenv
+GH_TOKEN=pass://ExampleVault/GitHub-CLI/password
+```
+
+### 5. Verify the installation
+
+Run these checks from your home directory. The first shows the selected
+configuration without reading the vault. Look for `execution mode: pass-cli`
+and check that `GH_TOKEN` comes from your config file. The second makes an
+authenticated, read-only [GitHub API request](https://cli.github.com/manual/gh_api)
+and suppresses the account details.
+
+```zsh
+cd "$HOME"
+gh.sh --gh-pass-doctor
+gh.sh api user --hostname github.com --silent && echo "GitHub authentication succeeded"
+```
+
+**Keep diagnostic output private.** The doctor redacts plaintext tokens, but
+paths, account names in paths, repository names, and secret references can
+still identify you. Inspect output before including it in a bug report.
+
+## Everyday use
+
+Run the same arguments you would pass to `gh`. For example, in a GitHub
+repository you can run `gh.sh issue list` or `gh.sh pr status`.
+
+If you prefer typing `gh`, add `alias gh=gh.sh` to `~/.zshrc` after the
+`PATH` line. The alias applies to interactive shells. Git uses its own
+credential helper configuration.
+
+### Git over HTTPS
+
+This step is optional. SSH remotes use SSH authentication.
+
+Run the installed wrapper to generate a helper entry for its absolute path.
+
+```zsh
+gh.sh --gh-pass-print-gitconfig
+```
+
+Review the output and merge the GitHub.com section into `~/.gitconfig`.
+Check for an existing section for that host first. Keep the empty
+`helper =` line if you want to clear earlier helpers for that host.
+The generated path is specific to your computer and may contain your username.
+
+Git will call `gh.sh --gh-pass-git-credential`, which forwards the request
+to `gh auth git-credential`. The process starting Git must be able to find
+`pass-cli` and the real `gh`. A graphical Git client may have a different
+`PATH` from Terminal. Leave `GH_PASS_MASK_OUTPUT` unset for credential lookups.
+
+If a configuration error blocks a lookup, the wrapper sends
+[Git's `quit=true` response](https://git-scm.com/docs/gitcredentials#_custom_helpers)
+to prevent another helper or a prompt from selecting a different account.
+
+### Directory settings and approval
+
+A `.gh-pass.env` file applies in its directory and descendants. For example,
+a project can select a default repository.
+
+```dotenv
+GH_REPO=example-org/example-project
+```
+
+Keep these files out of version control. For a personal setting in a Git
+repository, add `.gh-pass.env` to that repository's `.git/info/exclude`
+before creating the file.
+
+**Read the entire file before approving it.** From the directory containing
+the file, run the following commands.
+
+```zsh
+gh.sh --gh-pass-trust
 gh.sh --gh-pass-doctor
 ```
 
-Then verify which values are winning and from which file or environment variable they came.
+Approval covers one regular file at its physical path with its exact contents.
+Every discovered file needs its own approval. A copy at a different path or
+a changed file requires review again. Directory files cannot be symlinks.
+The wrapper stores SHA-256 fingerprints under `~/.config/gh-pass/trusted/`.
 
-## Related docs
+Use `gh.sh --gh-pass-untrust` to revoke approval. Both trust commands accept
+an optional directory. An unapproved file blocks execution even when a shell
+token is set. To stop using the file, move it out of the search path or rename it.
 
-- [Proton Pass CLI secret references](https://protonpass.github.io/pass-cli/commands/contents/secret-references/)
-- [GitHub CLI environment variables](https://cli.github.com/manual/gh_help_environment)
-- [1Password GitHub shell plugin](https://developer.1password.com/docs/cli/shell-plugins/github)
+### GitHub Enterprise Server
+
+Use a separate item for your enterprise token. Set these values in your
+global config or in an approved directory file, replacing the example host
+and reference. For Git over HTTPS, use the enterprise section in the
+generated Git config and substitute your host.
+
+```dotenv
+GH_HOST=github.example.com
+GH_ENTERPRISE_TOKEN=pass://ExampleVault/Enterprise-CLI/password
+```
+
+## Configuration reference
+
+The wrapper reads literal `KEY=value` or `export KEY=value` lines. Single
+and double quotes around values are optional. Blank lines and lines starting
+with `#` are ignored. Shell expressions are never evaluated.
+
+### Precedence
+
+Later layers override earlier ones.
+
+1. `~/.config/gh-pass/config.env`, or the file selected by `GH_PASS_GLOBAL_ENV_FILE`
+2. Approved `.gh-pass.env` files from the filesystem root to the working directory
+3. The extra file selected by `GH_PASS_ENV_FILE`
+4. Nonempty `GITHUB_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` shell variables
+5. Nonempty `GH_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GH_HOST`, and `GH_REPO` shell variables
+6. Nonempty `GH_PASS_*` environment variables from the table below
+
+| Setting | Alternate name | Wrapper alias |
+| --- | --- | --- |
+| `GH_TOKEN` | `GITHUB_TOKEN` | `GH_PASS_TOKEN_REF` |
+| `GH_ENTERPRISE_TOKEN` | `GITHUB_ENTERPRISE_TOKEN` | `GH_PASS_ENTERPRISE_TOKEN_REF` |
+| `GH_HOST` | | `GH_PASS_HOST` |
+| `GH_REPO` | | `GH_PASS_REPO` |
+
+Directory files accept only the GitHub settings and aliases in this table.
+Within one file, the last assignment to any spelling of a setting wins.
+A shell `GITHUB_TOKEN` overrides a file's `GH_TOKEN`. If both are set in the
+shell, `GH_TOKEN` wins. The selected tokens reach the child process as
+`GH_TOKEN` and `GH_ENTERPRISE_TOKEN`.
+
+Global and explicitly selected files also accept other
+[GitHub CLI settings](https://cli.github.com/manual/gh_help_environment)
+such as `GH_PAGER`. Their shell values win even when empty. Keys outside
+`GH_*` and `GITHUB_*` are ignored. The wrapper manages `GH_PATH` itself.
+Keep the shell-only controls below out of configuration files.
+
+The default global file is optional. Explicitly selected files must exist.
+Unreadable or malformed files, empty token assignments, and disallowed
+settings stop execution before authentication.
+
+### Shell-only controls
+
+| Variable | Effect |
+| --- | --- |
+| `GH_PASS_GLOBAL_ENV_FILE` | Replace the default global file. |
+| `GH_PASS_ENV_FILE` | Load an extra file after directory settings. |
+| `GH_PASS_GH_BIN` | Select a specific executable for the real GitHub CLI. |
+| `GH_PASS_MASK_OUTPUT=1` | Keep Proton Pass output masking enabled. |
+
+For a one-off override, use a reference in the current command.
+
+```zsh
+GH_PASS_TOKEN_REF='pass://ExampleVault/Other-CLI/password' gh.sh pr list
+```
+
+### How credentials are handled
+
+The wrapper exports the selected settings and uses
+[`pass-cli run`](https://protonpass.github.io/pass-cli/commands/contents/run/)
+when a selected value starts with `pass://`. Otherwise it runs `gh` directly.
+It creates no temporary environment file and never puts configured tokens
+in command-line arguments. Proton Pass checks the entire inherited environment,
+so keep unrelated secret references out of that environment.
+
+Output masking is disabled by default because Git needs the original
+credential. Commands such as `gh.sh auth token` can print the actual token.
+Avoid running them in shared terminals or logs.
+
+## Upgrading from v0.1.0
+
+Update the installed copy using step 2 above. If your Git helper starts
+with `!gh.sh`, Git searches `PATH`. Run `whence -p gh.sh` in Zsh to check
+which copy your shell finds. If the installed path changed, regenerate
+the Git helper entry.
+
+Review and approve each existing `.gh-pass.env` before using it. Move
+options such as `GH_PAGER` into your global config or shell. See
+[directory settings and approval](#directory-settings-and-approval).
+
+## Troubleshooting
+
+- **Command not found** — Run `whence -p gh.sh gh pass-cli` in Zsh.
+  If you have multiple copies of `gh`, set `GH_PASS_GH_BIN` to the full path
+  of the real executable. The wrapper skips links to itself.
+- **Wrong account or repository** — Check `gh.sh --gh-pass-doctor` for
+  inherited shell overrides and directory settings. Use
+  `gh.sh --gh-pass-print-example-config` for another example.
+- **Proton Pass rejects the session** — Run `pass-cli info` privately.
+  Sign in with `pass-cli login` if needed. If the CLI reports a directory
+  permissions error, verify the [session directory](https://protonpass.github.io/pass-cli/get-started/configuration/)
+  it names before following its owner-only permission instructions.
+- **Git prompts for a password** — Check your remote uses HTTPS, the
+  generated helper matches the host, and Git can find both CLI programs.
+
+## Testing
+
+From a source checkout, run the same offline checks as the macOS CI job.
+
+```zsh
+/bin/zsh -n gh.sh
+python3 -B -m unittest discover -s tests -v
+```
+
+The suite uses Python 3.9 or newer, Git, temporary home directories, and
+stand-ins for the CLI programs. It exercises Git's credential protocol with
+synthetic data. It needs no GitHub account or Proton Pass session.
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE).
+[MIT](LICENSE)

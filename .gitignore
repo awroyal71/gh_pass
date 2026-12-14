@@ -1,2 +1,9 @@
+# Private configuration and editor backups
 .gh-pass.env
+.gh-pass.env.*
+.gh-pass.env~
+..gh-pass.env.sw?
+config.env
 
+# Finder metadata can contain local filenames
+.DS_Store
